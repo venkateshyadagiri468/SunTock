@@ -20,6 +20,7 @@ export function Button({
   onPress,
   disabled = false,
   loading = false,
+  compact = false,
   accessibilityLabel,
   accessibilityHint,
   style,
@@ -73,6 +74,7 @@ export function Button({
       accessibilityState={{ disabled: disabled || loading, busy: loading }}
       style={[
         styles.button,
+        compact && styles.compactButton,
         shadows.primaryCta,
         disabled && styles.disabled,
         animatedStyle,
@@ -82,7 +84,7 @@ export function Button({
       {loading ? (
         <ActivityIndicator size="small" color={colors.white} />
       ) : (
-        <Text style={typography.button}>{title}</Text>
+        <Text style={[typography.button, compact && styles.compactText]}>{title}</Text>
       )}
     </AnimatedPressable>
   );
@@ -95,6 +97,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 24,
+  },
+  compactButton: {
+    alignSelf: 'center',
+    height: 48,
+    paddingHorizontal: 32,
+  },
+  compactText: {
+    fontSize: 15,
   },
   disabled: {
     opacity: 0.6,

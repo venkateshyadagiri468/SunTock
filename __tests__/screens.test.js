@@ -3,11 +3,13 @@ import { fireEvent, render, waitFor } from '@testing-library/react-native';
 
 const mockPush = jest.fn();
 const mockBack = jest.fn();
+const mockReplace = jest.fn();
 
 jest.mock('expo-router', () => ({
   useRouter: () => ({
     push: mockPush,
     back: mockBack,
+    replace: mockReplace,
   }),
 }));
 
@@ -74,6 +76,7 @@ jest.mock('../src/services/testAlarmAudioService', () => ({
   stopTestAlarmSound: jest.fn(async () => {}),
 }));
 
+import AnimatedSplashScreen from '../app/index';
 import WelcomeScreen from '../app/onboarding/welcome';
 import HowItWorksScreen from '../app/onboarding/how-it-works';
 import PersonalizationScreen from '../app/onboarding/personalization';
@@ -87,11 +90,31 @@ import {
 import { useOnboardingStore } from '../src/stores/onboardingStore';
 import { useAlarmReadinessStore } from '../src/stores/alarmReadinessStore';
 
-describe('SunTock Onboarding Screens (A02–A06)', () => {
+describe('SunTock Onboarding Screens (A01–A06)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     useOnboardingStore.getState().resetStoreForTesting();
     useAlarmReadinessStore.getState().resetReadinessStoreForTesting();
+  });
+
+  test('A01 Animated Splash renders SunTock emblem, tagline, dynamic greeting CTA, and enters A02 Welcome', async () => {
+    const hourSpy = jest.spyOn(Date.prototype, 'getHours').mockReturnValue(19);
+
+    try {
+      const { getByText, getByLabelText, getByTestId } = await render(
+        <AnimatedSplashScreen />
+      );
+
+      expect(getByLabelText('SunTock rising sun clock emblem')).toBeTruthy();
+      expect(getByText('SunTock')).toBeTruthy();
+      expect(getByText('Wake up. Shine on.')).toBeTruthy();
+      expect(getByText('Enter evening')).toBeTruthy();
+
+      await fireEvent.press(getByTestId('splash-enter-morning'));
+      expect(mockReplace).toHaveBeenCalledWith('/onboarding/welcome');
+    } finally {
+      hourSpy.mockRestore();
+    }
   });
 
   test('A02 Welcome renders copy and navigates via Get started and Skip', async () => {
