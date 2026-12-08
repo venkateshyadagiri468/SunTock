@@ -104,3 +104,37 @@ export const DEFAULT_WAKE_PREFERENCES = {
   onboardingCompleted: false,
 };
 
+export const ALARM_PERMISSION_STATES = {
+  AUTHORIZED: 'authorized',
+  GRANTED: 'granted',
+  NEEDS_SETUP: 'needs_setup',
+  UNDETERMINED: 'undetermined',
+  DENIED: 'denied',
+  STANDBY: 'standby',
+  ACTIVE: 'active',
+};
+
+export const ALARM_READINESS_COPY = {
+  heading: 'Alarm readiness',
+  subtitle: 'SunTock checks real platform permissions so your alarm rings reliably.',
+  exactAlarmTitle: 'Native AlarmKit / Exact Alarm',
+  exactAlarmSubtitle: 'iOS AlarmKit & Android Exact Alarm',
+  notificationsTitle: 'Notifications & full-screen',
+  notificationsSubtitle: 'Shows wake screen over lock screen',
+  fallbackTitle: 'Permission-denied fallback',
+  fallbackSubtitle: 'Reminder-only mode if denied',
+  fallbackActiveSubtitle: 'Reminder-only mode active until granted',
+  guidanceTitle: 'Backup alarm guidance',
+  guidanceBody:
+    'OS battery rules can change over time. For critical mornings, keep Do Not Disturb alarm exceptions enabled.',
+};
+
+export const DEFAULT_ALARM_READINESS = {
+  exactAlarmStatus: ALARM_PERMISSION_STATES.UNDETERMINED,
+  notificationsStatus: ALARM_PERMISSION_STATES.UNDETERMINED,
+  fallbackModeActive: true,
+  exactAlarmVerifiedAt: null,
+  lastTestAlarmAt: null,
+  updatedAt: null,
+};
+

@@ -55,6 +55,7 @@ export default function WakePreferencesScreen() {
     const result = await completeOnboarding();
     if (result?.ok) {
       triggerSuccess();
+      router.push('/onboarding/alarm-permissions');
     }
   };
 

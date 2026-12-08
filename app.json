@@ -17,7 +17,9 @@
       "supportsTablet": false,
       "bundleIdentifier": "com.suntock.app",
       "infoPlist": {
-        "UIUserInterfaceStyle": "Light"
+        "UIUserInterfaceStyle": "Light",
+        "NSUserNotificationsUsageDescription": "SunTock uses notifications to wake you reliably and launch your morning mission.",
+        "NSAlarmKitUsageDescription": "SunTock uses native alarm access so your morning wake-up alarms ring on schedule."
       }
     },
     "android": {
@@ -26,16 +28,30 @@
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#FFF1B8"
       },
+      "permissions": [
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.SCHEDULE_EXACT_ALARM",
+        "android.permission.USE_FULL_SCREEN_INTENT",
+        "android.permission.VIBRATE"
+      ],
       "edgeToEdgeEnabled": true
     },
     "plugins": [
       "expo-router",
       "expo-sqlite",
-      "expo-font"
+      "expo-font",
+      "expo-audio",
+      [
+        "expo-notifications",
+        {
+          "color": "#425FE8",
+          "sounds": ["./assets/sounds/sunrise-chime.wav"],
+          "enableRemoteNotifications": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": false
     }
   }
 }
-
