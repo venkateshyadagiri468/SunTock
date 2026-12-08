@@ -77,3 +77,60 @@ jest.mock('react-native-safe-area-context', () => {
   };
 });
 
+jest.mock('expo-constants', () => ({
+  __esModule: true,
+  default: {
+    executionEnvironment: 'bare',
+    appOwnership: null,
+    expoConfig: {
+      android: { package: 'com.suntock.app' },
+    },
+  },
+}));
+
+jest.mock('expo-notifications', () => ({
+  setNotificationHandler: jest.fn(),
+  getPermissionsAsync: jest.fn(async () => ({
+    status: 'undetermined',
+    granted: false,
+    canAskAgain: true,
+  })),
+  requestPermissionsAsync: jest.fn(async () => ({
+    status: 'granted',
+    granted: true,
+    canAskAgain: true,
+  })),
+  setNotificationChannelAsync: jest.fn(async () => ({})),
+  scheduleNotificationAsync: jest.fn(async () => 'notif-test-1'),
+  AndroidImportance: { MAX: 7 },
+  AndroidNotificationVisibility: { PUBLIC: 1 },
+  AndroidNotificationPriority: { MAX: 'max' },
+  IosAuthorizationStatus: {
+    NOT_DETERMINED: 0,
+    DENIED: 1,
+    AUTHORIZED: 2,
+    PROVISIONAL: 3,
+  },
+}));
+
+jest.mock('expo-intent-launcher', () => ({
+  startActivityAsync: jest.fn(async () => ({ resultCode: -1 })),
+  ActivityAction: {
+    REQUEST_SCHEDULE_EXACT_ALARM: 'android.settings.REQUEST_SCHEDULE_EXACT_ALARM',
+    APP_NOTIFICATION_SETTINGS: 'android.settings.APP_NOTIFICATION_SETTINGS',
+    ZEN_MODE_PRIORITY_SETTINGS: 'android.settings.ZEN_MODE_PRIORITY_SETTINGS',
+    APPLICATION_DETAILS_SETTINGS: 'android.settings.APPLICATION_DETAILS_SETTINGS',
+  },
+}));
+
+jest.mock('expo-audio', () => ({
+  setAudioModeAsync: jest.fn(async () => {}),
+  createAudioPlayer: jest.fn(() => ({
+    loop: false,
+    volume: 1,
+    play: jest.fn(),
+    pause: jest.fn(),
+    remove: jest.fn(),
+  })),
+}));
+

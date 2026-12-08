@@ -29,19 +29,69 @@ jest.mock('../src/database/database', () => ({
     onboardingCompleted: true,
     updatedAt: '2026-12-08T12:00:00.000Z',
   })),
+  getAlarmReadiness: jest.fn(async () => ({
+    exactAlarmStatus: 'undetermined',
+    notificationsStatus: 'undetermined',
+    fallbackModeActive: true,
+    exactAlarmVerifiedAt: null,
+    lastTestAlarmAt: null,
+    updatedAt: null,
+  })),
+  saveAlarmReadiness: jest.fn(async (data) => ({
+    exactAlarmStatus: data.exactAlarmStatus || 'authorized',
+    notificationsStatus: data.notificationsStatus || 'granted',
+    fallbackModeActive:
+      typeof data.fallbackModeActive === 'boolean' ? data.fallbackModeActive : false,
+    exactAlarmVerifiedAt: data.exactAlarmVerifiedAt ?? null,
+    lastTestAlarmAt: data.lastTestAlarmAt ?? null,
+    updatedAt: '2026-12-08T12:30:00.000Z',
+  })),
+}));
+
+jest.mock('../src/services/alarmPermissionsService', () => ({
+  checkAlarmPermissions: jest.fn(async () => ({
+    exactAlarmStatus: 'authorized',
+    notificationsStatus: 'granted',
+    fallbackModeActive: false,
+  })),
+  requestNotificationPermission: jest.fn(async () => ({
+    exactAlarmStatus: 'authorized',
+    notificationsStatus: 'granted',
+    fallbackModeActive: false,
+  })),
+  openExactAlarmSettings: jest.fn(async () => true),
+  openFullScreenIntentSettings: jest.fn(async () => true),
+  openBackupAlarmSettings: jest.fn(async () => true),
+  triggerTestAlarmNotification: jest.fn(async () => ({
+    delivered: true,
+    reminderOnly: false,
+    notificationId: 'notif-1',
+  })),
+}));
+
+jest.mock('../src/services/testAlarmAudioService', () => ({
+  startTestAlarmSound: jest.fn(async () => true),
+  stopTestAlarmSound: jest.fn(async () => {}),
 }));
 
 import WelcomeScreen from '../app/onboarding/welcome';
 import HowItWorksScreen from '../app/onboarding/how-it-works';
 import PersonalizationScreen from '../app/onboarding/personalization';
 import WakePreferencesScreen from '../app/onboarding/wake-preferences';
+import AlarmPermissionsScreen from '../app/onboarding/alarm-permissions';
 import { saveOnboardingGoals, saveWakePreferences } from '../src/database/database';
+import {
+  openBackupAlarmSettings,
+  openExactAlarmSettings,
+} from '../src/services/alarmPermissionsService';
 import { useOnboardingStore } from '../src/stores/onboardingStore';
+import { useAlarmReadinessStore } from '../src/stores/alarmReadinessStore';
 
-describe('SunTock Phase 1 Onboarding Screens (A02–A05)', () => {
+describe('SunTock Onboarding Screens (A02–A06)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     useOnboardingStore.getState().resetStoreForTesting();
+    useAlarmReadinessStore.getState().resetReadinessStoreForTesting();
   });
 
   test('A02 Welcome renders copy and navigates via Get started and Skip', async () => {
@@ -105,13 +155,12 @@ describe('SunTock Phase 1 Onboarding Screens (A02–A05)', () => {
     });
   });
 
-  test('A05 Wake-up Preferences configures time, AM/PM, independent S/S days, mission, and saves inline', async () => {
-    const { getByText, getByTestId, queryByTestId } = await render(<WakePreferencesScreen />);
+  test('A05 Wake-up Preferences configures time, AM/PM, independent S/S days, mission, and navigates to A06', async () => {
+    const { getByText, getByTestId } = await render(<WakePreferencesScreen />);
 
     expect(getByText('When do you wake up?')).toBeTruthy();
     expect(getByText('7')).toBeTruthy();
     expect(getByText('00')).toBeTruthy();
-    expect(queryByTestId('preferences-saved-banner')).toBeNull();
 
     // Change hour, minute, and period
     await fireEvent.press(getByTestId('hour-increment'));
@@ -132,7 +181,7 @@ describe('SunTock Phase 1 Onboarding Screens (A02–A05)', () => {
     await fireEvent.press(getByTestId('mission-chip-pattern_recall'));
     expect(useOnboardingStore.getState().preferredMission).toBe('pattern_recall');
 
-    // Save preferences inline
+    // Save preferences and navigate to A06
     await fireEvent.press(getByTestId('wake-preferences-continue'));
     await waitFor(() => {
       expect(saveWakePreferences).toHaveBeenCalledWith({
@@ -144,8 +193,44 @@ describe('SunTock Phase 1 Onboarding Screens (A02–A05)', () => {
         preferredMission: 'pattern_recall',
         onboardingCompleted: true,
       });
-      expect(getByTestId('preferences-saved-banner')).toBeTruthy();
-      expect(getByText('Morning preferences saved')).toBeTruthy();
+      expect(mockPush).toHaveBeenCalledWith('/onboarding/alarm-permissions');
     });
+  });
+
+  test('A06 Alarm Permissions displays readiness rows, guidance, and runs test alarm preview', async () => {
+    const { getByText, getByTestId, getByLabelText, queryByText } = await render(
+      <AlarmPermissionsScreen />
+    );
+
+    await waitFor(() => {
+      expect(getByText('Alarm readiness')).toBeTruthy();
+      expect(getByText('Native AlarmKit / Exact Alarm')).toBeTruthy();
+      expect(getByText('Notifications & full-screen')).toBeTruthy();
+      expect(getByText('Permission-denied fallback')).toBeTruthy();
+      expect(getByText('Backup alarm guidance')).toBeTruthy();
+      expect(getByText('Authorized')).toBeTruthy();
+      expect(getByText('Granted')).toBeTruthy();
+      expect(getByText('Standby')).toBeTruthy();
+    });
+
+    await fireEvent.press(getByTestId('readiness-row-exact-alarm'));
+    expect(openExactAlarmSettings).toHaveBeenCalled();
+
+    await fireEvent.press(getByTestId('backup-guidance-banner'));
+    expect(openBackupAlarmSettings).toHaveBeenCalled();
+
+    await fireEvent.press(getByTestId('alarm-permissions-run-test'));
+    await waitFor(() => {
+      expect(getByText('Test alarm ringing')).toBeTruthy();
+      expect(getByTestId('dismiss-test-alarm')).toBeTruthy();
+    });
+
+    await fireEvent.press(getByTestId('dismiss-test-alarm'));
+    await waitFor(() => {
+      expect(queryByText('Test alarm ringing')).toBeNull();
+    });
+
+    await fireEvent.press(getByLabelText('Go back'));
+    expect(mockBack).toHaveBeenCalledTimes(1);
   });
 });
