@@ -1,0 +1,151 @@
+import React from 'react';
+import { fireEvent, render, waitFor } from '@testing-library/react-native';
+
+const mockPush = jest.fn();
+const mockBack = jest.fn();
+
+jest.mock('expo-router', () => ({
+  useRouter: () => ({
+    push: mockPush,
+    back: mockBack,
+  }),
+}));
+
+jest.mock('../src/database/database', () => ({
+  initializeDatabase: jest.fn(async () => ({})),
+  getOnboardingPreferences: jest.fn(async () => ({
+    goals: [],
+    wakeHour: 7,
+    wakeMinute: 0,
+    wakePeriod: 'AM',
+    repeatDays: [1, 2, 3, 4, 5],
+    preferredMission: 'brain_spark',
+    onboardingCompleted: false,
+    updatedAt: null,
+  })),
+  saveOnboardingGoals: jest.fn(async (goals) => ({ goals })),
+  saveWakePreferences: jest.fn(async (prefs) => ({
+    ...prefs,
+    onboardingCompleted: true,
+    updatedAt: '2026-12-08T12:00:00.000Z',
+  })),
+}));
+
+import WelcomeScreen from '../app/onboarding/welcome';
+import HowItWorksScreen from '../app/onboarding/how-it-works';
+import PersonalizationScreen from '../app/onboarding/personalization';
+import WakePreferencesScreen from '../app/onboarding/wake-preferences';
+import { saveOnboardingGoals, saveWakePreferences } from '../src/database/database';
+import { useOnboardingStore } from '../src/stores/onboardingStore';
+
+describe('SunTock Phase 1 Onboarding Screens (A02–A05)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    useOnboardingStore.getState().resetStoreForTesting();
+  });
+
+  test('A02 Welcome renders copy and navigates via Get started and Skip', async () => {
+    const { getByText, getByTestId } = await render(<WelcomeScreen />);
+
+    expect(getByText('Wake up. Shine on.')).toBeTruthy();
+    expect(getByText(/Your mornings,\s*reimagined\./)).toBeTruthy();
+
+    await fireEvent.press(getByTestId('welcome-get-started'));
+    expect(mockPush).toHaveBeenCalledWith('/onboarding/how-it-works');
+
+    await fireEvent.press(getByText('Skip'));
+    expect(mockPush).toHaveBeenCalledWith('/onboarding/wake-preferences');
+  });
+
+  test('A03 How SunTock Works renders 3 step cards and handles navigation', async () => {
+    const { getByText, getByLabelText, getByTestId } = await render(<HowItWorksScreen />);
+
+    expect(getByText(/How SunTock\s*works/)).toBeTruthy();
+    expect(getByText('Set your alarm')).toBeTruthy();
+    expect(getByText('Complete a mission')).toBeTruthy();
+    expect(getByText('Build your routine')).toBeTruthy();
+
+    await fireEvent.press(getByLabelText('Go back'));
+    expect(mockBack).toHaveBeenCalledTimes(1);
+
+    await fireEvent.press(getByTestId('how-it-works-continue'));
+    expect(mockPush).toHaveBeenCalledWith('/onboarding/personalization');
+
+    await fireEvent.press(getByText('Skip'));
+    expect(mockPush).toHaveBeenCalledWith('/onboarding/wake-preferences');
+  });
+
+  test('A04 Personalization supports multi-select, zero-selection Continue, and Skip without saving', async () => {
+    const { getByText, getByTestId } = await render(<PersonalizationScreen />);
+
+    expect(getByText(/What brings\s*you to SunTock\?/)).toBeTruthy();
+
+    // Continue works with zero goals selected
+    await fireEvent.press(getByTestId('personalization-continue'));
+    await waitFor(() => {
+      expect(saveOnboardingGoals).toHaveBeenCalledWith([]);
+      expect(mockPush).toHaveBeenCalledWith('/onboarding/wake-preferences');
+    });
+
+    jest.clearAllMocks();
+
+    // Select two goals, then Skip discards them
+    await fireEvent.press(getByTestId('goal-card-stop_snooze'));
+    await fireEvent.press(getByTestId('goal-card-wake_on_time'));
+    expect(useOnboardingStore.getState().selectedGoals).toEqual([
+      'stop_snooze',
+      'wake_on_time',
+    ]);
+
+    await fireEvent.press(getByText('Skip'));
+    await waitFor(() => {
+      expect(useOnboardingStore.getState().selectedGoals).toEqual([]);
+      expect(saveOnboardingGoals).toHaveBeenCalledWith([]);
+      expect(mockPush).toHaveBeenCalledWith('/onboarding/wake-preferences');
+    });
+  });
+
+  test('A05 Wake-up Preferences configures time, AM/PM, independent S/S days, mission, and saves inline', async () => {
+    const { getByText, getByTestId, queryByTestId } = await render(<WakePreferencesScreen />);
+
+    expect(getByText('When do you wake up?')).toBeTruthy();
+    expect(getByText('7')).toBeTruthy();
+    expect(getByText('00')).toBeTruthy();
+    expect(queryByTestId('preferences-saved-banner')).toBeNull();
+
+    // Change hour, minute, and period
+    await fireEvent.press(getByTestId('hour-increment'));
+    await fireEvent.press(getByTestId('minute-increment'));
+    await fireEvent.press(getByTestId('period-PM'));
+    expect(getByText('8')).toBeTruthy();
+    expect(getByText('01')).toBeTruthy();
+
+    // Toggle Sunday (sun) on and Saturday (sat) independently
+    await fireEvent.press(getByTestId('day-pill-sun'));
+    expect(useOnboardingStore.getState().repeatDays).toEqual([0, 1, 2, 3, 4, 5]);
+    await fireEvent.press(getByTestId('day-pill-sat'));
+    expect(useOnboardingStore.getState().repeatDays).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    await fireEvent.press(getByTestId('day-pill-sun'));
+    expect(useOnboardingStore.getState().repeatDays).toEqual([1, 2, 3, 4, 5, 6]);
+
+    // Select Pattern Recall mission (single selection)
+    await fireEvent.press(getByTestId('mission-chip-pattern_recall'));
+    expect(useOnboardingStore.getState().preferredMission).toBe('pattern_recall');
+
+    // Save preferences inline
+    await fireEvent.press(getByTestId('wake-preferences-continue'));
+    await waitFor(() => {
+      expect(saveWakePreferences).toHaveBeenCalledWith({
+        goals: [],
+        wakeHour: 8,
+        wakeMinute: 1,
+        wakePeriod: 'PM',
+        repeatDays: [1, 2, 3, 4, 5, 6],
+        preferredMission: 'pattern_recall',
+        onboardingCompleted: true,
+      });
+      expect(getByTestId('preferences-saved-banner')).toBeTruthy();
+      expect(getByText('Morning preferences saved')).toBeTruthy();
+    });
+  });
+});
