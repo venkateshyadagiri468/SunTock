@@ -77,7 +77,10 @@ export default function RootLayout() {
           }}
         >
           <Stack.Screen name="index" />
-          <Stack.Screen name="onboarding/welcome" />
+          <Stack.Screen
+            name="onboarding/welcome"
+            options={{ animation: 'fade' }}
+          />
           <Stack.Screen name="onboarding/how-it-works" />
           <Stack.Screen name="onboarding/personalization" />
           <Stack.Screen name="onboarding/wake-preferences" />
