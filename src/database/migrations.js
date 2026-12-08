@@ -17,6 +17,21 @@ export const MIGRATIONS = [
       );
     `,
   },
+  {
+    version: 2,
+    name: 'create_alarm_readiness',
+    up: `
+      CREATE TABLE IF NOT EXISTS alarm_readiness (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        exact_alarm_status TEXT NOT NULL DEFAULT 'undetermined',
+        notifications_status TEXT NOT NULL DEFAULT 'undetermined',
+        fallback_mode_active INTEGER NOT NULL DEFAULT 1,
+        exact_alarm_verified_at TEXT,
+        last_test_alarm_at TEXT,
+        updated_at TEXT NOT NULL
+      );
+    `,
+  },
 ];
 
 export async function runMigrations(db) {

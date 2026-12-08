@@ -1,5 +1,8 @@
 import * as SQLite from 'expo-sqlite';
-import { DEFAULT_WAKE_PREFERENCES } from '../constants/onboarding';
+import {
+  DEFAULT_ALARM_READINESS,
+  DEFAULT_WAKE_PREFERENCES,
+} from '../constants/onboarding';
 import {
   normalizeGoals,
   normalizeMission,
@@ -176,5 +179,85 @@ export async function saveWakePreferences(preferences) {
     createdAt,
     updatedAt: now,
   };
+}
+
+export async function getAlarmReadiness() {
+  const db = await getDatabase();
+  const row = await db.getFirstAsync(
+    'SELECT * FROM alarm_readiness WHERE id = 1'
+  );
+
+  if (!row) {
+    return { ...DEFAULT_ALARM_READINESS };
+  }
+
+  return {
+    exactAlarmStatus:
+      typeof row.exact_alarm_status === 'string'
+        ? row.exact_alarm_status
+        : DEFAULT_ALARM_READINESS.exactAlarmStatus,
+    notificationsStatus:
+      typeof row.notifications_status === 'string'
+        ? row.notifications_status
+        : DEFAULT_ALARM_READINESS.notificationsStatus,
+    fallbackModeActive: Boolean(row.fallback_mode_active),
+    exactAlarmVerifiedAt: row.exact_alarm_verified_at || null,
+    lastTestAlarmAt: row.last_test_alarm_at || null,
+    updatedAt: row.updated_at || null,
+  };
+}
+
+export async function saveAlarmReadiness(readiness) {
+  const db = await getDatabase();
+  const existing = await getAlarmReadiness();
+  const now = new Date().toISOString();
+
+  const next = {
+    exactAlarmStatus:
+      typeof readiness?.exactAlarmStatus === 'string'
+        ? readiness.exactAlarmStatus
+        : existing.exactAlarmStatus,
+    notificationsStatus:
+      typeof readiness?.notificationsStatus === 'string'
+        ? readiness.notificationsStatus
+        : existing.notificationsStatus,
+    fallbackModeActive:
+      typeof readiness?.fallbackModeActive === 'boolean'
+        ? readiness.fallbackModeActive
+        : existing.fallbackModeActive,
+    exactAlarmVerifiedAt:
+      readiness?.exactAlarmVerifiedAt !== undefined
+        ? readiness.exactAlarmVerifiedAt
+        : existing.exactAlarmVerifiedAt,
+    lastTestAlarmAt:
+      readiness?.lastTestAlarmAt !== undefined
+        ? readiness.lastTestAlarmAt
+        : existing.lastTestAlarmAt,
+    updatedAt: now,
+  };
+
+  await db.runAsync(
+    `INSERT INTO alarm_readiness (
+      id, exact_alarm_status, notifications_status, fallback_mode_active,
+      exact_alarm_verified_at, last_test_alarm_at, updated_at
+    ) VALUES (1, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+      exact_alarm_status = excluded.exact_alarm_status,
+      notifications_status = excluded.notifications_status,
+      fallback_mode_active = excluded.fallback_mode_active,
+      exact_alarm_verified_at = excluded.exact_alarm_verified_at,
+      last_test_alarm_at = excluded.last_test_alarm_at,
+      updated_at = excluded.updated_at`,
+    [
+      next.exactAlarmStatus,
+      next.notificationsStatus,
+      next.fallbackModeActive ? 1 : 0,
+      next.exactAlarmVerifiedAt,
+      next.lastTestAlarmAt,
+      next.updatedAt,
+    ]
+  );
+
+  return next;
 }
 
