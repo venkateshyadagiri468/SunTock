@@ -1,0 +1,180 @@
+import * as SQLite from 'expo-sqlite';
+import { DEFAULT_WAKE_PREFERENCES } from '../constants/onboarding';
+import {
+  normalizeGoals,
+  normalizeMission,
+  normalizeRepeatDays,
+  validateWakePreferences,
+} from '../utils/onboardingValidation';
+import { runMigrations } from './migrations';
+
+const DB_NAME = 'suntock.db';
+
+let dbInstance = null;
+let initPromise = null;
+
+function safeParseJsonArray(raw, fallback) {
+  if (typeof raw !== 'string') return fallback;
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export async function getDatabase() {
+  if (dbInstance) {
+    return dbInstance;
+  }
+  if (!initPromise) {
+    initPromise = (async () => {
+      const db = await SQLite.openDatabaseAsync(DB_NAME);
+      await runMigrations(db);
+      dbInstance = db;
+      return db;
+    })().catch((error) => {
+      initPromise = null;
+      throw error;
+    });
+  }
+  return initPromise;
+}
+
+export async function initializeDatabase() {
+  return getDatabase();
+}
+
+export function resetDatabaseInstanceForTesting() {
+  dbInstance = null;
+  initPromise = null;
+}
+
+export async function getOnboardingPreferences() {
+  const db = await getDatabase();
+  const row = await db.getFirstAsync(
+    'SELECT * FROM onboarding_preferences WHERE id = 1'
+  );
+
+  if (!row) {
+    return {
+      ...DEFAULT_WAKE_PREFERENCES,
+      repeatDays: [...DEFAULT_WAKE_PREFERENCES.repeatDays],
+      goals: [],
+      createdAt: null,
+      updatedAt: null,
+    };
+  }
+
+  const parsedGoals = normalizeGoals(safeParseJsonArray(row.goals_json, []));
+  const parsedDays = normalizeRepeatDays(
+    safeParseJsonArray(row.repeat_days_json, DEFAULT_WAKE_PREFERENCES.repeatDays)
+  );
+
+  return {
+    goals: parsedGoals,
+    wakeHour:
+      typeof row.wake_hour === 'number'
+        ? row.wake_hour
+        : DEFAULT_WAKE_PREFERENCES.wakeHour,
+    wakeMinute:
+      typeof row.wake_minute === 'number'
+        ? row.wake_minute
+        : DEFAULT_WAKE_PREFERENCES.wakeMinute,
+    wakePeriod: row.wake_period === 'PM' ? 'PM' : 'AM',
+    repeatDays: parsedDays,
+    preferredMission: normalizeMission(row.preferred_mission),
+    onboardingCompleted: Boolean(row.onboarding_completed),
+    createdAt: row.created_at || null,
+    updatedAt: row.updated_at || null,
+  };
+}
+
+export async function saveOnboardingGoals(goals) {
+  const db = await getDatabase();
+  const existing = await getOnboardingPreferences();
+  const normalizedGoals = normalizeGoals(goals);
+  const now = new Date().toISOString();
+  const createdAt = existing.createdAt || now;
+
+  await db.runAsync(
+    `INSERT INTO onboarding_preferences (
+      id, goals_json, wake_hour, wake_minute, wake_period,
+      repeat_days_json, preferred_mission, onboarding_completed,
+      created_at, updated_at
+    ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+      goals_json = excluded.goals_json,
+      updated_at = excluded.updated_at`,
+    [
+      JSON.stringify(normalizedGoals),
+      existing.wakeHour,
+      existing.wakeMinute,
+      existing.wakePeriod,
+      JSON.stringify(existing.repeatDays),
+      existing.preferredMission,
+      existing.onboardingCompleted ? 1 : 0,
+      createdAt,
+      now,
+    ]
+  );
+
+  return {
+    ...existing,
+    goals: normalizedGoals,
+    createdAt,
+    updatedAt: now,
+  };
+}
+
+export async function saveWakePreferences(preferences) {
+  const validation = validateWakePreferences(preferences);
+  if (!validation.valid) {
+    throw new Error(validation.errors[0]);
+  }
+
+  const db = await getDatabase();
+  const existing = await db.getFirstAsync(
+    'SELECT created_at FROM onboarding_preferences WHERE id = 1'
+  );
+  const now = new Date().toISOString();
+  const createdAt = existing?.created_at || now;
+  const completed = preferences?.onboardingCompleted === false ? 0 : 1;
+  const { sanitized } = validation;
+
+  await db.runAsync(
+    `INSERT INTO onboarding_preferences (
+      id, goals_json, wake_hour, wake_minute, wake_period,
+      repeat_days_json, preferred_mission, onboarding_completed,
+      created_at, updated_at
+    ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+      goals_json = excluded.goals_json,
+      wake_hour = excluded.wake_hour,
+      wake_minute = excluded.wake_minute,
+      wake_period = excluded.wake_period,
+      repeat_days_json = excluded.repeat_days_json,
+      preferred_mission = excluded.preferred_mission,
+      onboarding_completed = excluded.onboarding_completed,
+      updated_at = excluded.updated_at`,
+    [
+      JSON.stringify(sanitized.goals),
+      sanitized.wakeHour,
+      sanitized.wakeMinute,
+      sanitized.wakePeriod,
+      JSON.stringify(sanitized.repeatDays),
+      sanitized.preferredMission,
+      completed,
+      createdAt,
+      now,
+    ]
+  );
+
+  return {
+    ...sanitized,
+    onboardingCompleted: Boolean(completed),
+    createdAt,
+    updatedAt: now,
+  };
+}
+
