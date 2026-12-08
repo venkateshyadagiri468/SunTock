@@ -81,6 +81,7 @@ export default function RootLayout() {
           <Stack.Screen name="onboarding/how-it-works" />
           <Stack.Screen name="onboarding/personalization" />
           <Stack.Screen name="onboarding/wake-preferences" />
+          <Stack.Screen name="onboarding/alarm-permissions" />
         </Stack>
       </SafeAreaProvider>
     </GestureHandlerRootView>
