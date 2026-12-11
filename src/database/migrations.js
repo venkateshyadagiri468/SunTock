@@ -32,6 +32,26 @@ export const MIGRATIONS = [
       );
     `,
   },
+  {
+    version: 3,
+    name: 'create_alarms',
+    up: `
+      CREATE TABLE IF NOT EXISTS alarms (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        label TEXT NOT NULL DEFAULT 'Weekday Wake-up',
+        wake_hour INTEGER NOT NULL DEFAULT 7,
+        wake_minute INTEGER NOT NULL DEFAULT 0,
+        wake_period TEXT NOT NULL DEFAULT 'AM' CHECK (wake_period IN ('AM', 'PM')),
+        repeat_days_json TEXT NOT NULL DEFAULT '[1,2,3,4,5]',
+        mission_id TEXT NOT NULL DEFAULT 'brain_spark',
+        sound_id TEXT NOT NULL DEFAULT 'morning_chime',
+        snooze_minutes INTEGER NOT NULL DEFAULT 0,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+    `,
+  },
 ];
 
 export async function runMigrations(db) {

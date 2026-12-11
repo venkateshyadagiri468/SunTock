@@ -4,6 +4,7 @@ import { fireEvent, render, waitFor } from '@testing-library/react-native';
 const mockPush = jest.fn();
 const mockBack = jest.fn();
 const mockReplace = jest.fn();
+let mockSearchParams = {};
 
 jest.mock('expo-router', () => ({
   useRouter: () => ({
@@ -11,6 +12,7 @@ jest.mock('expo-router', () => ({
     back: mockBack,
     replace: mockReplace,
   }),
+  useLocalSearchParams: () => mockSearchParams,
 }));
 
 jest.mock('../src/database/database', () => ({
@@ -48,6 +50,32 @@ jest.mock('../src/database/database', () => ({
     lastTestAlarmAt: data.lastTestAlarmAt ?? null,
     updatedAt: '2026-12-08T12:30:00.000Z',
   })),
+  getAlarms: jest.fn(async () => []),
+  createAlarm: jest.fn(async (input) => ({
+    id: 1,
+    ...input,
+    createdAt: '2026-12-11T05:00:00.000Z',
+    updatedAt: '2026-12-11T05:00:00.000Z',
+  })),
+  updateAlarm: jest.fn(async (id, input) => ({
+    id: Number(id),
+    ...input,
+    createdAt: '2026-12-11T05:00:00.000Z',
+    updatedAt: '2026-12-11T05:05:00.000Z',
+  })),
+  setAlarmEnabled: jest.fn(async (id, enabled) => ({
+    id: Number(id),
+    label: 'Weekday Wake-up',
+    wakeHour: 7,
+    wakeMinute: 0,
+    wakePeriod: 'AM',
+    repeatDays: [1, 2, 3, 4, 5],
+    missionId: 'brain_spark',
+    soundId: 'morning_chime',
+    snoozeMinutes: 0,
+    enabled,
+  })),
+  deleteAlarm: jest.fn(async (id) => ({ deleted: true, id: Number(id) })),
 }));
 
 jest.mock('../src/services/alarmPermissionsService', () => ({
@@ -82,19 +110,35 @@ import HowItWorksScreen from '../app/onboarding/how-it-works';
 import PersonalizationScreen from '../app/onboarding/personalization';
 import WakePreferencesScreen from '../app/onboarding/wake-preferences';
 import AlarmPermissionsScreen from '../app/onboarding/alarm-permissions';
-import { saveOnboardingGoals, saveWakePreferences } from '../src/database/database';
+import TestAlarmScreen from '../app/onboarding/test-alarm';
+import AlarmsDashboardScreen from '../app/(tabs)/alarms';
+import EditAlarmScreen from '../app/alarms/edit';
+import {
+  createAlarm,
+  deleteAlarm,
+  saveOnboardingGoals,
+  saveWakePreferences,
+  updateAlarm,
+} from '../src/database/database';
 import {
   openBackupAlarmSettings,
   openExactAlarmSettings,
 } from '../src/services/alarmPermissionsService';
+import {
+  startTestAlarmSound,
+  stopTestAlarmSound,
+} from '../src/services/testAlarmAudioService';
 import { useOnboardingStore } from '../src/stores/onboardingStore';
 import { useAlarmReadinessStore } from '../src/stores/alarmReadinessStore';
+import { useAlarmsStore } from '../src/stores/alarmsStore';
 
-describe('SunTock Onboarding Screens (A01–A06)', () => {
+describe('SunTock Screens (A01–A07, B02 & B04)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockSearchParams = {};
     useOnboardingStore.getState().resetStoreForTesting();
     useAlarmReadinessStore.getState().resetReadinessStoreForTesting();
+    useAlarmsStore.getState().resetAlarmsStoreForTesting();
   });
 
   test('A01 Animated Splash renders SunTock emblem, tagline, dynamic greeting CTA, and enters A02 Welcome', async () => {
@@ -220,8 +264,8 @@ describe('SunTock Onboarding Screens (A01–A06)', () => {
     });
   });
 
-  test('A06 Alarm Permissions displays readiness rows, guidance, and runs test alarm preview', async () => {
-    const { getByText, getByTestId, getByLabelText, queryByText } = await render(
+  test('A06 Alarm Permissions displays readiness rows, guidance, and opens A07 Test Alarm', async () => {
+    const { getByText, getByTestId, getByLabelText } = await render(
       <AlarmPermissionsScreen />
     );
 
@@ -243,17 +287,141 @@ describe('SunTock Onboarding Screens (A01–A06)', () => {
     expect(openBackupAlarmSettings).toHaveBeenCalled();
 
     await fireEvent.press(getByTestId('alarm-permissions-run-test'));
-    await waitFor(() => {
-      expect(getByText('Test alarm ringing')).toBeTruthy();
-      expect(getByTestId('dismiss-test-alarm')).toBeTruthy();
-    });
-
-    await fireEvent.press(getByTestId('dismiss-test-alarm'));
-    await waitFor(() => {
-      expect(queryByText('Test alarm ringing')).toBeNull();
-    });
+    expect(mockPush).toHaveBeenCalledWith('/onboarding/test-alarm');
 
     await fireEvent.press(getByLabelText('Go back'));
     expect(mockBack).toHaveBeenCalledTimes(1);
+  });
+
+  test('A07 Test Alarm previews all 6 states and navigates to Alarms Dashboard', async () => {
+    const { getByText, getByTestId } = await render(<TestAlarmScreen />);
+
+    expect(getByText('Does not affect wake history')).toBeTruthy();
+    expect(getByText('Test your alarm')).toBeTruthy();
+    expect(getByText(/Test alarm in 0:0[1-3]/)).toBeTruthy();
+
+    await fireEvent.press(getByTestId('test-state-chip-ringing'));
+    await waitFor(() => {
+      expect(getByText('Test alarm ringing')).toBeTruthy();
+      expect(startTestAlarmSound).toHaveBeenCalled();
+    });
+
+    await fireEvent.press(getByTestId('a07-stop-ringing'));
+    expect(stopTestAlarmSound).toHaveBeenCalled();
+    expect(getByText('Test alarm verified')).toBeTruthy();
+
+    await fireEvent.press(getByTestId('test-state-chip-failed'));
+    expect(getByText('Test alarm failed')).toBeTruthy();
+
+    await fireEvent.press(getByTestId('test-state-chip-denied'));
+    expect(getByText('Alarm permission denied')).toBeTruthy();
+
+    await fireEvent.press(getByTestId('test-state-chip-canceled'));
+    expect(getByText('Test alarm canceled')).toBeTruthy();
+
+    await fireEvent.press(getByTestId('a07-go-dashboard'));
+    await waitFor(() => {
+      expect(mockReplace).toHaveBeenCalledWith('/(tabs)/alarms');
+    });
+  });
+
+  test('B02 Empty Alarms renders illustration, CTAs, and routes to Create alarm and Mission demo', async () => {
+    const { getByText, getByTestId } = await render(<AlarmsDashboardScreen />);
+
+    expect(getByText('SunTock')).toBeTruthy();
+    expect(getByText(/Let's plan your first\s*morning\./)).toBeTruthy();
+
+    await fireEvent.press(getByTestId('b02-create-alarm'));
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: '/alarms/edit',
+      params: { mode: 'create' },
+    });
+
+    await fireEvent.press(getByTestId('b02-mission-demo'));
+    expect(mockPush).toHaveBeenCalledWith('/(tabs)/missions');
+  });
+
+  test('B04 Edit Alarm updates, toggles, and deletes an existing alarm cleanly', async () => {
+    useAlarmsStore.setState({
+      hydrated: true,
+      alarms: [
+        {
+          id: 1,
+          label: 'Weekday Wake-up',
+          wakeHour: 7,
+          wakeMinute: 0,
+          wakePeriod: 'AM',
+          repeatDays: [1, 2, 3, 4, 5],
+          missionId: 'brain_spark',
+          soundId: 'morning_chime',
+          snoozeMinutes: 0,
+          enabled: true,
+        },
+      ],
+    });
+    mockSearchParams = { id: '1' };
+
+    const { getByText, getByTestId } = await render(<EditAlarmScreen />);
+
+    expect(getByText('Edit alarm')).toBeTruthy();
+    expect(getByText('Armed · Native AlarmKit')).toBeTruthy();
+    expect(getByText('7:00')).toBeTruthy();
+    expect(getByText('Weekday Wake-up')).toBeTruthy();
+    expect(getByText('M T W T F')).toBeTruthy();
+    expect(getByText('Brain Spark')).toBeTruthy();
+    expect(getByText('Morning Chime')).toBeTruthy();
+    expect(getByText('Off')).toBeTruthy();
+
+    // Pick Snooze 5 min and Save Update
+    await fireEvent.press(getByTestId('edit-row-snooze'));
+    await fireEvent.press(getByTestId('snooze-option-5'));
+    expect(getByText('5 min')).toBeTruthy();
+
+    await fireEvent.press(getByTestId('edit-alarm-save'));
+    await waitFor(() => {
+      expect(updateAlarm).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({
+          label: 'Weekday Wake-up',
+          snoozeMinutes: 5,
+        })
+      );
+      expect(mockBack).toHaveBeenCalled();
+    });
+
+    // Delete flow
+    await fireEvent.press(getByTestId('edit-alarm-delete'));
+    await fireEvent.press(getByTestId('confirm-delete-alarm'));
+    await waitFor(() => {
+      expect(deleteAlarm).toHaveBeenCalledWith(1);
+    });
+  });
+
+  test('B04 New alarm creates an alarm pre-filled from onboarding preferences', async () => {
+    mockSearchParams = { mode: 'create' };
+    useOnboardingStore.setState({
+      wakeHour: 6,
+      wakeMinute: 45,
+      wakePeriod: 'AM',
+      repeatDays: [1, 2, 3, 4, 5],
+      preferredMission: 'pattern_recall',
+    });
+
+    const { getByText, getByTestId } = await render(<EditAlarmScreen />);
+    expect(getByText('New alarm')).toBeTruthy();
+    expect(getByText('6:45')).toBeTruthy();
+    expect(getByText('Pattern Recall')).toBeTruthy();
+
+    await fireEvent.press(getByTestId('edit-alarm-save'));
+    await waitFor(() => {
+      expect(createAlarm).toHaveBeenCalledWith(
+        expect.objectContaining({
+          wakeHour: 6,
+          wakeMinute: 45,
+          wakePeriod: 'AM',
+          missionId: 'pattern_recall',
+        })
+      );
+    });
   });
 });

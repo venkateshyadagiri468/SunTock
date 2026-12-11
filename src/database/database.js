@@ -3,12 +3,19 @@ import {
   DEFAULT_ALARM_READINESS,
   DEFAULT_WAKE_PREFERENCES,
 } from '../constants/onboarding';
+import { DEFAULT_ALARM_VALUES } from '../constants/alarms';
 import {
   normalizeGoals,
   normalizeMission,
   normalizeRepeatDays,
   validateWakePreferences,
 } from '../utils/onboardingValidation';
+import {
+  normalizeAlarmLabel,
+  normalizeSnoozeMinutes,
+  normalizeSoundId,
+  validateAlarmPayload,
+} from '../utils/alarmUtils';
 import { runMigrations } from './migrations';
 
 const DB_NAME = 'suntock.db';
@@ -259,5 +266,167 @@ export async function saveAlarmReadiness(readiness) {
   );
 
   return next;
+}
+
+function mapAlarmRow(row) {
+  if (!row) return null;
+  return {
+    id: Number(row.id),
+    label: normalizeAlarmLabel(row.label),
+    wakeHour:
+      typeof row.wake_hour === 'number'
+        ? row.wake_hour
+        : DEFAULT_ALARM_VALUES.wakeHour,
+    wakeMinute:
+      typeof row.wake_minute === 'number'
+        ? row.wake_minute
+        : DEFAULT_ALARM_VALUES.wakeMinute,
+    wakePeriod: row.wake_period === 'PM' ? 'PM' : 'AM',
+    repeatDays: normalizeRepeatDays(
+      safeParseJsonArray(row.repeat_days_json, DEFAULT_ALARM_VALUES.repeatDays)
+    ),
+    missionId: normalizeMission(row.mission_id),
+    soundId: normalizeSoundId(row.sound_id),
+    snoozeMinutes: normalizeSnoozeMinutes(row.snooze_minutes),
+    enabled: Boolean(row.enabled),
+    createdAt: row.created_at || null,
+    updatedAt: row.updated_at || null,
+  };
+}
+
+export async function getAlarms() {
+  const db = await getDatabase();
+  const rows = await db.getAllAsync('SELECT * FROM alarms ORDER BY id ASC');
+  return Array.isArray(rows) ? rows.map(mapAlarmRow).filter(Boolean) : [];
+}
+
+export async function getAlarmById(id) {
+  const numericId = Number(id);
+  if (!Number.isInteger(numericId) || numericId <= 0) {
+    return null;
+  }
+  const db = await getDatabase();
+  const row = await db.getFirstAsync('SELECT * FROM alarms WHERE id = ?', [numericId]);
+  return mapAlarmRow(row);
+}
+
+export async function createAlarm(alarmInput) {
+  const validation = validateAlarmPayload(alarmInput);
+  if (!validation.valid) {
+    throw new Error(validation.errors[0]);
+  }
+
+  const db = await getDatabase();
+  const now = new Date().toISOString();
+  const { sanitized } = validation;
+
+  const result = await db.runAsync(
+    `INSERT INTO alarms (
+      label, wake_hour, wake_minute, wake_period, repeat_days_json,
+      mission_id, sound_id, snooze_minutes, enabled, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      sanitized.label,
+      sanitized.wakeHour,
+      sanitized.wakeMinute,
+      sanitized.wakePeriod,
+      JSON.stringify(sanitized.repeatDays),
+      sanitized.missionId,
+      sanitized.soundId,
+      sanitized.snoozeMinutes,
+      sanitized.enabled ? 1 : 0,
+      now,
+      now,
+    ]
+  );
+
+  const insertedId = Number(result?.lastInsertRowId);
+  if (Number.isInteger(insertedId) && insertedId > 0) {
+    const created = await getAlarmById(insertedId);
+    if (created) return created;
+    return {
+      id: insertedId,
+      ...sanitized,
+      createdAt: now,
+      updatedAt: now,
+    };
+  }
+
+  const all = await getAlarms();
+  return all[all.length - 1] || null;
+}
+
+export async function updateAlarm(id, alarmInput) {
+  const numericId = Number(id);
+  if (!Number.isInteger(numericId) || numericId <= 0) {
+    throw new Error('Alarm ID is invalid.');
+  }
+
+  const validation = validateAlarmPayload(alarmInput);
+  if (!validation.valid) {
+    throw new Error(validation.errors[0]);
+  }
+
+  const db = await getDatabase();
+  const now = new Date().toISOString();
+  const { sanitized } = validation;
+
+  await db.runAsync(
+    `UPDATE alarms SET
+      label = ?,
+      wake_hour = ?,
+      wake_minute = ?,
+      wake_period = ?,
+      repeat_days_json = ?,
+      mission_id = ?,
+      sound_id = ?,
+      snooze_minutes = ?,
+      enabled = ?,
+      updated_at = ?
+    WHERE id = ?`,
+    [
+      sanitized.label,
+      sanitized.wakeHour,
+      sanitized.wakeMinute,
+      sanitized.wakePeriod,
+      JSON.stringify(sanitized.repeatDays),
+      sanitized.missionId,
+      sanitized.soundId,
+      sanitized.snoozeMinutes,
+      sanitized.enabled ? 1 : 0,
+      now,
+      numericId,
+    ]
+  );
+
+  return getAlarmById(numericId);
+}
+
+export async function setAlarmEnabled(id, enabled) {
+  const numericId = Number(id);
+  if (!Number.isInteger(numericId) || numericId <= 0) {
+    throw new Error('Alarm ID is invalid.');
+  }
+
+  const db = await getDatabase();
+  const now = new Date().toISOString();
+
+  await db.runAsync(
+    'UPDATE alarms SET enabled = ?, updated_at = ? WHERE id = ?',
+    [enabled ? 1 : 0, now, numericId]
+  );
+
+  return getAlarmById(numericId);
+}
+
+export async function deleteAlarm(id) {
+  const numericId = Number(id);
+  if (!Number.isInteger(numericId) || numericId <= 0) {
+    throw new Error('Alarm ID is invalid.');
+  }
+
+  const db = await getDatabase();
+  await db.runAsync('DELETE FROM alarms WHERE id = ?', [numericId]);
+  return { deleted: true, id: numericId };
 }
 
