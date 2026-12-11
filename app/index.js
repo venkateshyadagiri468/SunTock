@@ -11,11 +11,15 @@ import colors from '../src/theme/colors';
 import { fontFamilies } from '../src/theme/typography';
 import { spacing } from '../src/theme/spacing';
 import { getEnterGreetingLabel } from '../src/utils/timeOfDay';
+import { useOnboardingStore } from '../src/stores/onboardingStore';
 import useReducedMotion from '../src/hooks/useReducedMotion';
 
 export default function AnimatedSplashScreen() {
   const router = useRouter();
   const reducedMotion = useReducedMotion();
+  const onboardingCompleted = useOnboardingStore(
+    (state) => state.onboardingCompleted
+  );
   const [enterLabel, setEnterLabel] = useState(() => getEnterGreetingLabel());
 
   useEffect(() => {
@@ -37,7 +41,11 @@ export default function AnimatedSplashScreen() {
   }, []);
 
   const handleEnter = () => {
-    router.replace('/onboarding/welcome');
+    if (onboardingCompleted) {
+      router.replace('/(tabs)/alarms');
+    } else {
+      router.replace('/onboarding/welcome');
+    }
   };
 
   return (

@@ -15,6 +15,7 @@ import {
 import colors from '../src/theme/colors';
 import { initializeDatabase } from '../src/database/database';
 import { useOnboardingStore } from '../src/stores/onboardingStore';
+import { useAlarmsStore } from '../src/stores/alarmsStore';
 
 try {
   SplashScreen.preventAutoHideAsync();
@@ -33,16 +34,25 @@ export default function RootLayout() {
 
   const [dbReady, setDbReady] = useState(false);
   const hydrateFromDatabase = useOnboardingStore((state) => state.hydrateFromDatabase);
+  const hydrateAlarms = useAlarmsStore((state) => state.hydrateAlarms);
 
   useEffect(() => {
     let active = true;
+    const timeoutId = setTimeout(() => {
+      if (active) {
+        setDbReady(true);
+      }
+    }, 3500);
+
     async function bootstrap() {
       try {
         await initializeDatabase();
         await hydrateFromDatabase();
+        await hydrateAlarms();
       } catch (error) {
         console.warn('SunTock database bootstrap warning:', error);
       } finally {
+        clearTimeout(timeoutId);
         if (active) {
           setDbReady(true);
         }
@@ -51,8 +61,9 @@ export default function RootLayout() {
     bootstrap();
     return () => {
       active = false;
+      clearTimeout(timeoutId);
     };
-  }, [hydrateFromDatabase]);
+  }, [hydrateFromDatabase, hydrateAlarms]);
 
   const appReady = (fontsLoaded || Boolean(fontError)) && dbReady;
 
@@ -85,6 +96,12 @@ export default function RootLayout() {
           <Stack.Screen name="onboarding/personalization" />
           <Stack.Screen name="onboarding/wake-preferences" />
           <Stack.Screen name="onboarding/alarm-permissions" />
+          <Stack.Screen name="onboarding/test-alarm" />
+          <Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
+          <Stack.Screen
+            name="alarms/edit"
+            options={{ presentation: 'modal', animation: 'slide_from_bottom' }}
+          />
         </Stack>
       </SafeAreaProvider>
     </GestureHandlerRootView>

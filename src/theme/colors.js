@@ -29,6 +29,12 @@ export const colors = {
   success: '#16A36F',
   error: '#E5484D',
 
+  coolSurface: '#F3F6FC',
+  dangerSurface: '#FDECEC',
+  dangerBorder: '#F2B8BA',
+  tabBarBg: '#FFFFFF',
+  tabActivePill: '#EEF3FF',
+
   white: '#FFFFFF',
   badgeWhite: 'rgba(255, 255, 255, 0.88)',
 };
