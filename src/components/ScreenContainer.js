@@ -11,13 +11,14 @@ export function ScreenContainer({
   header,
   scrollable = true,
   contentStyle,
+  backgroundColor = colors.background,
 }) {
   const { width } = useWindowDimensions();
   const horizontalPadding = width < 360 ? spacing.md : spacing.lg;
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-      <StatusBar style="dark" backgroundColor={colors.background} />
+    <SafeAreaView style={[styles.safeArea, { backgroundColor }]} edges={['top', 'bottom']}>
+      <StatusBar style="dark" backgroundColor={backgroundColor} />
       {header ? (
         <View style={[styles.headerWrapper, { paddingHorizontal: horizontalPadding }]}>
           {header}
@@ -52,7 +53,12 @@ export function ScreenContainer({
       )}
 
       {footer ? (
-        <View style={[styles.footerWrapper, { paddingHorizontal: horizontalPadding }]}>
+        <View
+          style={[
+            styles.footerWrapper,
+            { paddingHorizontal: horizontalPadding, backgroundColor },
+          ]}
+        >
           {footer}
         </View>
       ) : null}
