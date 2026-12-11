@@ -7,7 +7,6 @@ import ScreenContainer from '../../src/components/ScreenContainer';
 import OnboardingHeader from '../../src/components/OnboardingHeader';
 import PermissionReadinessCard from '../../src/components/PermissionReadinessCard';
 import GuidanceBanner from '../../src/components/GuidanceBanner';
-import TestAlarmModal from '../../src/components/TestAlarmModal';
 import Button from '../../src/components/Button';
 import colors from '../../src/theme/colors';
 import typography from '../../src/theme/typography';
@@ -17,23 +16,13 @@ import {
   ONBOARDING_TOTAL_STEPS,
 } from '../../src/constants/onboarding';
 import { useAlarmReadinessStore } from '../../src/stores/alarmReadinessStore';
-import { useOnboardingStore } from '../../src/stores/onboardingStore';
-import {
-  formatTimeDisplay,
-  getMissionById,
-} from '../../src/utils/onboardingValidation';
 import useHaptics from '../../src/hooks/useHaptics';
 import useReducedMotion from '../../src/hooks/useReducedMotion';
 
 export default function AlarmPermissionsScreen() {
   const router = useRouter();
   const reducedMotion = useReducedMotion();
-  const { triggerSuccess } = useHaptics();
-
-  const wakeHour = useOnboardingStore((state) => state.wakeHour);
-  const wakeMinute = useOnboardingStore((state) => state.wakeMinute);
-  const wakePeriod = useOnboardingStore((state) => state.wakePeriod);
-  const preferredMission = useOnboardingStore((state) => state.preferredMission);
+  const { triggerLight } = useHaptics();
 
   const exactAlarmStatus = useAlarmReadinessStore((state) => state.exactAlarmStatus);
   const notificationsStatus = useAlarmReadinessStore(
@@ -42,9 +31,6 @@ export default function AlarmPermissionsScreen() {
   const fallbackModeActive = useAlarmReadinessStore(
     (state) => state.fallbackModeActive
   );
-  const isTestingAlarm = useAlarmReadinessStore((state) => state.isTestingAlarm);
-  const testAlarmActive = useAlarmReadinessStore((state) => state.testAlarmActive);
-  const testAlarmResult = useAlarmReadinessStore((state) => state.testAlarmResult);
   const testAlarmError = useAlarmReadinessStore((state) => state.testAlarmError);
 
   const hydrateAndCheckPermissions = useAlarmReadinessStore(
@@ -62,10 +48,6 @@ export default function AlarmPermissionsScreen() {
   const openGuidanceSettings = useAlarmReadinessStore(
     (state) => state.openGuidanceSettings
   );
-  const runTestAlarm = useAlarmReadinessStore((state) => state.runTestAlarm);
-  const dismissTestAlarm = useAlarmReadinessStore(
-    (state) => state.dismissTestAlarm
-  );
 
   useEffect(() => {
     hydrateAndCheckPermissions();
@@ -78,25 +60,16 @@ export default function AlarmPermissionsScreen() {
 
     return () => {
       subscription?.remove?.();
-      dismissTestAlarm();
     };
-  }, [hydrateAndCheckPermissions, refreshLivePermissions, dismissTestAlarm]);
+  }, [hydrateAndCheckPermissions, refreshLivePermissions]);
 
   const handleBack = () => {
-    dismissTestAlarm();
     router.back();
   };
 
-  const handleRunTestAlarm = async () => {
-    const wakeTimeLabel = `${formatTimeDisplay(wakeHour, wakeMinute)} ${wakePeriod}`;
-    const missionMeta = getMissionById(preferredMission);
-    const ok = await runTestAlarm({
-      wakeTimeLabel,
-      missionTitle: missionMeta.title,
-    });
-    if (ok) {
-      triggerSuccess();
-    }
+  const handleRunTestAlarm = () => {
+    triggerLight();
+    router.push('/onboarding/test-alarm');
   };
 
   return (
@@ -113,9 +86,8 @@ export default function AlarmPermissionsScreen() {
         <Button
           testID="alarm-permissions-run-test"
           title="Run test alarm"
-          loading={isTestingAlarm}
           onPress={handleRunTestAlarm}
-          accessibilityHint="Tests notification permissions, alarm sound, and wake screen readiness"
+          accessibilityHint="Opens the live test alarm countdown and state preview screen"
         />
       }
     >
@@ -161,12 +133,6 @@ export default function AlarmPermissionsScreen() {
           </View>
         ) : null}
       </View>
-
-      <TestAlarmModal
-        visible={testAlarmActive}
-        result={testAlarmResult}
-        onDismiss={dismissTestAlarm}
-      />
     </ScreenContainer>
   );
 }
